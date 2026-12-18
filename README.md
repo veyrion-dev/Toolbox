@@ -1,4 +1,4 @@
-# صندوق الأدوات | Toolbox
+# Toolbox
 
 552 offline tools for Android, built in batches. No ads, no tracking, no
 analytics — everything runs on your device. Internet is used only to check
