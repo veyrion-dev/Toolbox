@@ -4,6 +4,16 @@ import 'core.dart';
 import 'tools_image.dart';
 import 'tools_misc.dart';
 import 'tools_pdf.dart';
+import 'cat_biz.dart';
+import 'cat_data.dart';
+import 'cat_design.dart';
+import 'cat_dev.dart';
+import 'cat_image2.dart';
+import 'cat_image3.dart';
+import 'cat_media.dart';
+import 'cat_pdf.dart';
+import 'cat_text.dart';
+import 'cat_util.dart';
 
 /// Catalogue-as-data registry. Later batches append entries here;
 /// a tool appears only when its screen genuinely works.
@@ -196,7 +206,7 @@ final List<ToolDef> catalogue = [
     builder: (_) => const ColorPickerScreen(),
   ),
   ToolDef(
-    id: 'qr-generator',
+    id: 'qr-code-generator',
     nameAr: 'مولّد QR',
     nameEn: 'QR Code Generator',
     descAr: 'رموز QR للنصوص والروابط والواي فاي',
@@ -282,7 +292,16 @@ final List<ToolDef> catalogue = [
     icon: Icons.numbers,
     keywords: 'word count characters عد كلمات أحرف',
     builder: (i) => WordCounterScreen(input: i),
-  ),
+  ),  ...catImage2,
+  ...catImage3,
+  ...catPdf,
+  ...catText,
+  ...catDev,
+  ...catData,
+  ...catDesign,
+  ...catUtil,
+  ...catBiz,
+  ...catMedia,
 ];
 
 const categoryNames = <String, (String, String, IconData)>{
@@ -297,6 +316,7 @@ const categoryNames = <String, (String, String, IconData)>{
   'business': ('الأعمال', 'Business', Icons.business_center_outlined),
   'social': ('السوشيال', 'Social', Icons.ios_share),
   'security': ('الأمان', 'Security', Icons.shield_outlined),
+  'media': ('الوسائط', 'Media', Icons.movie_outlined),
 };
 
 /// Which tools can open a file with this extension (universal open routing).

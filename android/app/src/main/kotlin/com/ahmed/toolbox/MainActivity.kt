@@ -60,6 +60,8 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        MediaPlugin.register(this, flutterEngine.dartExecutor.binaryMessenger)
+        com.ahmed.toolbox.delta.DeltaUpdatePlugin.register(flutterEngine, this)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "toolbox/intent")
             .setMethodCallHandler { call, result ->
                 when (call.method) {

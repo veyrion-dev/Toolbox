@@ -521,8 +521,13 @@ class SegControl<T> extends StatelessWidget {
       padding: const EdgeInsets.all(3),
       child: LayoutBuilder(
         builder: (context, c) {
-          final w = c.maxWidth / options.length;
-          return Stack(
+          final total = c.maxWidth.isFinite
+              ? c.maxWidth
+              : options.length * 76.0;
+          final w = total / options.length;
+          return SizedBox(
+            width: total,
+            child: Stack(
             children: [
               AnimatedPositionedDirectional(
                 duration: const Duration(milliseconds: 380),
@@ -562,6 +567,7 @@ class SegControl<T> extends StatelessWidget {
                 ],
               ),
             ],
+            ),
           );
         },
       ),

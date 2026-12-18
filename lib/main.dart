@@ -8,7 +8,7 @@ import 'package:path_provider/path_provider.dart';
 import 'catalogue.dart';
 import 'core.dart';
 
-const appVersion = '1.0.0';
+const appVersion = '2.0.0';
 const updateManifestUrl =
     'https://github.com/veyrion-dev/Toolbox/releases/latest/download/update.json';
 
@@ -41,7 +41,7 @@ class ToolboxApp extends StatelessWidget {
           ),
         );
         return MaterialApp(
-          title: ar ? 'صندوق الأدوات' : 'Toolbox',
+          title: 'Toolbox',
           debugShowCheckedModeBanner: false,
           locale: locale,
           supportedLocales: const [Locale('ar'), Locale('en')],
@@ -339,7 +339,7 @@ class _HomePageState extends State<HomePage> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  tr('صندوق الأدوات', 'Toolbox'),
+                  'Toolbox',
                   style: const TextStyle(
                     fontSize: 34,
                     fontWeight: FontWeight.w800,
@@ -631,6 +631,7 @@ class _SettingsPageState extends State<SettingsPage> {
   bool _checking = false;
   String? _updateMsg;
   String? _apkUrl;
+  Map<String, dynamic>? _manifest;
 
   Future<void> _checkUpdate() async {
     setState(() {
@@ -651,6 +652,7 @@ class _SettingsPageState extends State<SettingsPage> {
       final latest = json['version'] as String? ?? appVersion;
       if (_isNewer(latest, appVersion)) {
         _apkUrl = json['apkUrl'] as String?;
+        _manifest = json;
         _updateMsg = tr(
           'يتوفر إصدار جديد: $latest',
           'A new version is available: $latest',
@@ -678,19 +680,55 @@ class _SettingsPageState extends State<SettingsPage> {
     return false;
   }
 
+  Future<File> _downloadTo(String url, String name) async {
+    final client = HttpClient();
+    final req = await client.getUrl(Uri.parse(url));
+    final res = await req.close();
+    if (res.statusCode != 200) throw Exception('HTTP ${res.statusCode}');
+    final dir = await getTemporaryDirectory();
+    final file = File('${dir.path}/$name');
+    final sink = file.openWrite();
+    await res.pipe(sink);
+    await sink.close();
+    return file;
+  }
+
   Future<void> _downloadAndInstall() async {
     final url = _apkUrl;
     if (url == null) return;
     setState(() => _checking = true);
+    const delta = MethodChannel('com.ahmed.toolbox/delta_update');
+    // Delta first: small patch from the installed version, verified hashes,
+    // any failure falls back to the full APK.
     try {
-      final client = HttpClient();
-      final req = await client.getUrl(Uri.parse(url));
-      final res = await req.close();
-      final dir = await getTemporaryDirectory();
-      final file = File('${dir.path}/toolbox-update.apk');
-      final sink = file.openWrite();
-      await res.pipe(sink);
-      await sink.close();
+      final patchUrl = _manifest?['patchUrl'] as String?;
+      final fromVersion = _manifest?['patchFromVersion'] as String?;
+      final apkSha = _manifest?['apkSha256'] as String?;
+      if (patchUrl != null && fromVersion == appVersion && apkSha != null) {
+        final patch = await _downloadTo(patchUrl, 'toolbox-update.patch');
+        final patchSha = _manifest?['patchSha256'] as String?;
+        if (patchSha != null) {
+          final ok = await delta.invokeMethod<bool>('verifyFileSha256', {
+            'path': patch.path,
+            'expectedSha256': patchSha,
+          });
+          if (ok != true) throw Exception('patch hash mismatch');
+        }
+        final result = await delta.invokeMethod<Map<dynamic, dynamic>>(
+          'applyPatch',
+          {'patchPath': patch.path, 'expectedApkSha256': apkSha},
+        );
+        final rebuilt = result?['apkPath'] as String?;
+        if (rebuilt == null) throw Exception('patch produced no APK');
+        await delta.invokeMethod('installApk', {'path': rebuilt});
+        if (mounted) setState(() => _checking = false);
+        return;
+      }
+    } catch (_) {
+      // fall through to full APK
+    }
+    try {
+      final file = await _downloadTo(url, 'toolbox-update.apk');
       const channel = MethodChannel('toolbox/intent');
       await channel.invokeMethod('installApk', {'path': file.path});
     } catch (e) {
@@ -832,8 +870,8 @@ class _SettingsPageState extends State<SettingsPage> {
                 Expanded(
                   child: Text(
                     tr(
-                      'صندوق الأدوات $appVersion — ${catalogue.length} أداة في هذا الإصدار، والمزيد قادم في دفعات.',
-                      'Toolbox $appVersion — ${catalogue.length} tools in this release, more coming in batches.',
+                      'Toolbox $appVersion — ${catalogue.length} tools, all on your device.',
+                      'Toolbox $appVersion — ${catalogue.length} tools, all on your device.'
                     ),
                   ),
                 ),
