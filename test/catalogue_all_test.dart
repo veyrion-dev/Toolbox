@@ -7,12 +7,13 @@ import 'package:toolbox/catalogue.dart';
 
 void main() {
   test('catalogue has exactly 552 unique tools matching inventory', () {
+    // Slug list vendored from the source inventory so this test is
+    // self-contained and passes in CI, where ../jellykit-app-plan
+    // does not exist.
     final inv = jsonDecode(
-      File('../jellykit-app-plan/inventory.json').readAsStringSync(),
+      File('test/fixtures/inventory_slugs.json').readAsStringSync(),
     ) as Map<String, dynamic>;
-    final slugs = {
-      for (final t in inv['tools'] as List) (t as Map)['slug'] as String,
-    };
+    final slugs = {for (final s in inv['slugs'] as List) s as String};
     final ids = catalogue.map((t) => t.id).toList();
     expect(ids.length, 552);
     expect(ids.toSet().length, 552, reason: 'duplicate ids');
