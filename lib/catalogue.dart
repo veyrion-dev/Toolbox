@@ -15,9 +15,11 @@ import 'cat_pdf.dart';
 import 'cat_text.dart';
 import 'cat_util.dart';
 
+export 'core.dart' show categoryNames;
+
 /// Catalogue-as-data registry. Later batches append entries here;
 /// a tool appears only when its screen genuinely works.
-final List<ToolDef> catalogue = [
+final List<ToolDef> _catalogueRaw = [
   ToolDef(
     id: 'photo-editor',
     nameAr: 'محرر الصور',
@@ -292,7 +294,8 @@ final List<ToolDef> catalogue = [
     icon: Icons.numbers,
     keywords: 'word count characters عد كلمات أحرف',
     builder: (i) => WordCounterScreen(input: i),
-  ),  ...catImage2,
+  ),
+  ...catImage2,
   ...catImage3,
   ...catPdf,
   ...catText,
@@ -304,20 +307,14 @@ final List<ToolDef> catalogue = [
   ...catMedia,
 ];
 
-const categoryNames = <String, (String, String, IconData)>{
-  'images': ('الصور', 'Images', Icons.image_outlined),
-  'pdf': ('PDF', 'PDF', Icons.picture_as_pdf_outlined),
-  'data': ('البيانات', 'Data', Icons.table_chart_outlined),
-  'developer': ('المطورون', 'Developer', Icons.code),
-  'text': ('النصوص', 'Text', Icons.text_fields),
-  'design': ('التصميم', 'Design', Icons.palette_outlined),
-  'files': ('الملفات', 'Files', Icons.folder_outlined),
-  'utilities': ('أدوات يومية', 'Utilities', Icons.handyman_outlined),
-  'business': ('الأعمال', 'Business', Icons.business_center_outlined),
-  'social': ('السوشيال', 'Social', Icons.ios_share),
-  'security': ('الأمان', 'Security', Icons.shield_outlined),
-  'media': ('الوسائط', 'Media', Icons.movie_outlined),
-};
+/// The catalogue with every builder wrapped in [ToolScope], so each tool
+/// screen gets its category-colored header pictogram and accents.
+final List<ToolDef> catalogue = [
+  for (final tool in _catalogueRaw)
+    tool.copyWith(
+      builder: (input) => ToolScope(tool: tool, child: tool.builder(input)),
+    ),
+];
 
 /// Which tools can open a file with this extension (universal open routing).
 List<ToolDef> toolsForExtension(String ext) {

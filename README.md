@@ -34,9 +34,20 @@ switching in Settings, search in both languages, favourites, recents,
 open/share any file into matching tools, iPhone-style glass UI with spring
 motion.
 
+## Visual identity (v2.1.0)
+
+Every category owns a distinct color — pink Images, red PDF, indigo
+Developer, teal Text, green Data, purple Media, orange Design, brown
+Business, mint Social, slate Files, blue Utilities, gold Security — applied
+to category chips, tool cards, category headers and inside each tool
+screen, so tool types are distinguishable at a glance. Every one of the
+552 tools also has its own pictogram showing what it does, shown on its
+card and as a header illustration with a one-line description at the top
+of its screen.
+
 ## Install
 
-Download `Toolbox-v2.0.0.apk` from Releases (arm64-v8a). Updates are checked
+Download `Toolbox-v2.1.0.apk` from Releases (arm64-v8a). Updates are checked
 in Settings → Updates and delivered as small delta patches with a full-APK
 fallback.
 

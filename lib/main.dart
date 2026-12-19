@@ -8,7 +8,7 @@ import 'package:path_provider/path_provider.dart';
 import 'catalogue.dart';
 import 'core.dart';
 
-const appVersion = '2.0.0';
+const appVersion = '2.1.0';
 const updateManifestUrl =
     'https://github.com/veyrion-dev/Toolbox/releases/latest/download/update.json';
 
@@ -221,24 +221,19 @@ class ToolTile extends StatelessWidget {
   const ToolTile({super.key, required this.tool, this.input});
   @override
   Widget build(BuildContext context) {
+    final accent = categoryColor(context, tool.category);
     return PressScale(
       onTap: () => openTool(context, tool, input),
       child: Glass(
         radius: 20,
         padding: const EdgeInsets.all(16),
+        accent: accent,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Row(
               children: [
-                Container(
-                  padding: const EdgeInsets.all(9),
-                  decoration: BoxDecoration(
-                    color: kAccent.withValues(alpha: 0.16),
-                    borderRadius: BorderRadius.circular(13),
-                  ),
-                  child: Icon(tool.icon, color: kAccent, size: 24),
-                ),
+                ToolPictogramTile(tool: tool, size: 46),
                 const Spacer(),
                 ValueListenableBuilder<Set<String>>(
                   valueListenable: AppState.favourites,
@@ -273,6 +268,11 @@ class ToolTile extends StatelessWidget {
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
             ),
+            const Spacer(),
+            CategoryLabel(
+              category: tool.category,
+              label: categoryLabel(tool.category),
+            ),
           ],
         ),
       ),
@@ -302,12 +302,80 @@ class ToolGrid extends StatelessWidget {
         crossAxisCount: 2,
         mainAxisSpacing: 12,
         crossAxisSpacing: 12,
-        childAspectRatio: 0.92,
+        childAspectRatio: 0.84,
       ),
       itemCount: tools.length,
       itemBuilder: (_, i) => StaggerIn(
         index: i,
         child: ToolTile(tool: tools[i], input: input),
+      ),
+    );
+  }
+}
+
+/// Category filter chip wearing its category color: tinted with a colored
+/// pictogram when idle, filled with the category color when selected.
+class CategoryChip extends StatelessWidget {
+  final String? category; // null = All
+  final bool selected;
+  final VoidCallback onTap;
+  const CategoryChip({
+    super.key,
+    required this.category,
+    required this.selected,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final color = category == null
+        ? kAccent
+        : categoryColor(context, category!);
+    final icon = category == null
+        ? Icons.grid_view_outlined
+        : categoryNames[category!]!.$3;
+    final label = category == null
+        ? tr('الكل', 'All')
+        : categoryLabel(category!);
+    return Padding(
+      padding: const EdgeInsetsDirectional.only(end: 8),
+      child: PressScale(
+        onTap: onTap,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+          decoration: BoxDecoration(
+            color: selected
+                ? color
+                : color.withValues(
+                    alpha: Theme.of(context).brightness == Brightness.dark
+                        ? 0.18
+                        : 0.12,
+                  ),
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(
+              color: color.withValues(alpha: selected ? 0 : 0.45),
+              width: 0.8,
+            ),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(
+                icon,
+                size: 17,
+                color: selected ? onCategoryColor(color) : color,
+              ),
+              const SizedBox(width: 7),
+              Text(
+                label,
+                style: TextStyle(
+                  fontWeight: FontWeight.w700,
+                  color: selected ? onCategoryColor(color) : color,
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }
@@ -321,10 +389,17 @@ class HomePage extends StatefulWidget {
 
 class _HomePageState extends State<HomePage> {
   String _query = '';
+  String? _cat;
 
   @override
   Widget build(BuildContext context) {
-    final results = catalogue.where((t) => t.matches(_query)).toList();
+    final results = catalogue
+        .where((t) => t.matches(_query))
+        .where((t) => _cat == null || t.category == _cat)
+        .toList();
+    final cats = categoryNames.keys
+        .where((c) => catalogue.any((t) => t.category == c))
+        .toList();
     return SafeArea(
       bottom: false,
       child: ListView(
@@ -371,6 +446,29 @@ class _HomePageState extends State<HomePage> {
           const SizedBox(height: 14),
           StaggerIn(
             index: 2,
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              physics: const BouncingScrollPhysics(),
+              child: Row(
+                children: [
+                  CategoryChip(
+                    category: null,
+                    selected: _cat == null,
+                    onTap: () => setState(() => _cat = null),
+                  ),
+                  for (final c in cats)
+                    CategoryChip(
+                      category: c,
+                      selected: _cat == c,
+                      onTap: () => setState(() => _cat = c),
+                    ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 14),
+          StaggerIn(
+            index: 3,
             child: PressScale(
               onTap: () async {
                 final f = await pickOne();
@@ -413,7 +511,7 @@ class _HomePageState extends State<HomePage> {
               ),
             ),
           ),
-          if (_query.isEmpty) ...[
+          if (_query.isEmpty && _cat == null) ...[
             const SizedBox(height: 22),
             ValueListenableBuilder<List<String>>(
               valueListenable: AppState.recents,
@@ -487,43 +585,95 @@ class _ToolsPageState extends State<ToolsPage> {
             physics: const BouncingScrollPhysics(),
             child: Row(
               children: [
-                _chip(null, tr('الكل', 'All')),
+                CategoryChip(
+                  category: null,
+                  selected: _cat == null,
+                  onTap: () => setState(() => _cat = null),
+                ),
                 for (final c in cats)
-                  _chip(c, tr(categoryNames[c]!.$1, categoryNames[c]!.$2)),
+                  CategoryChip(
+                    category: c,
+                    selected: _cat == c,
+                    onTap: () => setState(() => _cat = c),
+                  ),
               ],
             ),
           ),
           const SizedBox(height: 16),
+          if (_cat != null) ...[
+            _CategoryHeader(category: _cat!, count: tools.length),
+            const SizedBox(height: 16),
+          ],
           ToolGrid(tools: tools),
         ],
       ),
     );
   }
+}
 
-  Widget _chip(String? cat, String label) {
-    final selected = _cat == cat;
-    return Padding(
-      padding: const EdgeInsetsDirectional.only(end: 8),
-      child: PressScale(
-        onTap: () => setState(() => _cat = cat),
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-          decoration: BoxDecoration(
-            color: selected ? kAccent : Colors.white.withValues(alpha: 0.10),
-            borderRadius: BorderRadius.circular(20),
-            border: Border.all(
-              color: Colors.white.withValues(alpha: 0.18),
-              width: 0.7,
-            ),
-          ),
-          child: Text(
-            label,
-            style: TextStyle(
-              fontWeight: FontWeight.w600,
-              color: selected ? Colors.white : null,
-            ),
-          ),
+/// Selected-category banner in the category color.
+class _CategoryHeader extends StatelessWidget {
+  final String category;
+  final int count;
+  const _CategoryHeader({required this.category, required this.count});
+
+  @override
+  Widget build(BuildContext context) {
+    final color = categoryColor(context, category);
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            color.withValues(alpha: dark ? 0.38 : 0.24),
+            color.withValues(alpha: dark ? 0.14 : 0.08),
+          ],
         ),
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: color.withValues(alpha: 0.45), width: 0.8),
+      ),
+      child: Row(
+        children: [
+          Container(
+            width: 50,
+            height: 50,
+            decoration: BoxDecoration(
+              color: color,
+              borderRadius: BorderRadius.circular(15),
+            ),
+            child: Icon(
+              categoryNames[category]!.$3,
+              color: onCategoryColor(color),
+              size: 27,
+            ),
+          ),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  categoryLabel(category),
+                  style: TextStyle(
+                    fontSize: 21,
+                    fontWeight: FontWeight.w800,
+                    color: color,
+                  ),
+                ),
+                Text(
+                  tr('$count أداة', '$count tools'),
+                  style: TextStyle(
+                    color: Theme.of(context).textTheme.bodyMedium?.color
+                        ?.withValues(alpha: 0.75),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -871,7 +1021,7 @@ class _SettingsPageState extends State<SettingsPage> {
                   child: Text(
                     tr(
                       'Toolbox $appVersion — ${catalogue.length} tools, all on your device.',
-                      'Toolbox $appVersion — ${catalogue.length} tools, all on your device.'
+                      'Toolbox $appVersion — ${catalogue.length} tools, all on your device.',
                     ),
                   ),
                 ),

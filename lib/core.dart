@@ -10,6 +10,8 @@ import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'tool_icons.dart';
+
 /// App-wide state: language, favourites, recents. Persisted locally only.
 class AppState {
   static final ValueNotifier<String> langMode = ValueNotifier('auto');
@@ -87,6 +89,22 @@ class ToolDef {
   });
   String get name => tr(nameAr, nameEn);
   String get desc => tr(descAr, descEn);
+
+  /// Pictogram showing what the tool does: the curated override when the
+  /// catalogue icon was generic/repeated, otherwise the catalogue icon.
+  IconData get pictogram => toolPictogramOverrides[id] ?? icon;
+
+  ToolDef copyWith({Widget Function(PickedInput? input)? builder}) => ToolDef(
+    id: id,
+    nameAr: nameAr,
+    nameEn: nameEn,
+    descAr: descAr,
+    descEn: descEn,
+    category: category,
+    icon: icon,
+    keywords: keywords,
+    builder: builder ?? this.builder,
+  );
   bool matches(String q) {
     final s = q.trim().toLowerCase();
     if (s.isEmpty) return true;
@@ -207,6 +225,147 @@ Future<Uint8List?> capturePng(GlobalKey key, {double pixelRatio = 3}) async {
 const kAccent = Color(0xFF0A84FF);
 const kAccent2 = Color(0xFF30D158);
 
+/// Category color system (v2.1.0): every category owns one distinct,
+/// curated accent so tool types are distinguishable at a glance on the
+/// glass theme. Each entry is (light-mode color, dark-mode color); the
+/// light variant is deepened for contrast on pale glass, the dark variant
+/// is brightened for the near-black glow background. Hues are spread
+/// around the wheel (red, pink, orange, gold, brown, green, mint, teal,
+/// blue, indigo, purple, slate) without rainbow clash.
+const Map<String, (Color, Color)> categoryColors = {
+  'images': (Color(0xFFD81B60), Color(0xFFFF5C8A)), // pink
+  'pdf': (Color(0xFFC62828), Color(0xFFFF6B5E)), // red
+  'developer': (Color(0xFF4F46C8), Color(0xFF8B8AFF)), // indigo
+  'text': (Color(0xFF007A8A), Color(0xFF40C8E0)), // teal
+  'data': (Color(0xFF1E8E3E), Color(0xFF30D158)), // green
+  'media': (Color(0xFF8E44AD), Color(0xFFBF5AF2)), // purple
+  'design': (Color(0xFFD35400), Color(0xFFFF9F0A)), // orange
+  'business': (Color(0xFF96613D), Color(0xFFD2A679)), // brown
+  'social': (Color(0xFF00897B), Color(0xFF3EDBB5)), // mint
+  'files': (Color(0xFF546E7A), Color(0xFFA7C0D8)), // slate
+  'utilities': (Color(0xFF0066D6), Color(0xFF409CFF)), // blue
+  'security': (Color(0xFF9C6B00), Color(0xFFFFD60A)), // gold
+};
+
+Color categoryColorFor(String category, Brightness brightness) {
+  final pair = categoryColors[category];
+  if (pair == null) return kAccent;
+  return brightness == Brightness.dark ? pair.$2 : pair.$1;
+}
+
+Color categoryColor(BuildContext context, String category) =>
+    categoryColorFor(category, Theme.of(context).brightness);
+
+/// Category display names (Arabic, English) and category pictograms.
+const categoryNames = <String, (String, String, IconData)>{
+  'images': ('الصور', 'Images', Icons.image_outlined),
+  'pdf': ('PDF', 'PDF', Icons.picture_as_pdf_outlined),
+  'data': ('البيانات', 'Data', Icons.table_chart_outlined),
+  'developer': ('المطورون', 'Developer', Icons.code),
+  'text': ('النصوص', 'Text', Icons.text_fields),
+  'design': ('التصميم', 'Design', Icons.palette_outlined),
+  'files': ('الملفات', 'Files', Icons.folder_outlined),
+  'utilities': ('أدوات يومية', 'Utilities', Icons.handyman_outlined),
+  'business': ('الأعمال', 'Business', Icons.business_center_outlined),
+  'social': ('السوشيال', 'Social', Icons.ios_share),
+  'security': ('الأمان', 'Security', Icons.shield_outlined),
+  'media': ('الوسائط', 'Media', Icons.movie_outlined),
+};
+
+String categoryLabel(String category) {
+  final entry = categoryNames[category];
+  if (entry == null) return category;
+  return tr(entry.$1, entry.$2);
+}
+
+/// Readable foreground on a filled category-color surface.
+Color onCategoryColor(Color c) =>
+    c.computeLuminance() > 0.42 ? const Color(0xFF1C1C1E) : Colors.white;
+
+/// Carries the open tool down to its screen so the scaffold, buttons,
+/// sliders and pickers can wear the tool's category color and header.
+class ToolScope extends InheritedWidget {
+  final ToolDef tool;
+  const ToolScope({super.key, required this.tool, required super.child});
+
+  static ToolDef? maybeOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<ToolScope>()?.tool;
+
+  @override
+  bool updateShouldNotify(ToolScope oldWidget) => tool.id != oldWidget.tool.id;
+}
+
+/// Accent for the current tool screen, falling back to the app accent.
+Color scopeAccent(BuildContext context) {
+  final tool = ToolScope.maybeOf(context);
+  return tool == null ? kAccent : categoryColor(context, tool.category);
+}
+
+/// Colored glass tile holding a tool's pictogram in its category color.
+class ToolPictogramTile extends StatelessWidget {
+  final ToolDef tool;
+  final double size;
+  const ToolPictogramTile({super.key, required this.tool, this.size = 46});
+
+  @override
+  Widget build(BuildContext context) {
+    final color = categoryColor(context, tool.category);
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    return Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            color.withValues(alpha: dark ? 0.34 : 0.22),
+            color.withValues(alpha: dark ? 0.16 : 0.10),
+          ],
+        ),
+        borderRadius: BorderRadius.circular(size * 0.30),
+        border: Border.all(color: color.withValues(alpha: 0.45), width: 0.8),
+      ),
+      child: Icon(tool.pictogram, color: color, size: size * 0.54),
+    );
+  }
+}
+
+/// Small category label: colored dot + category name in its color.
+class CategoryLabel extends StatelessWidget {
+  final String category;
+  final String label;
+  const CategoryLabel({super.key, required this.category, required this.label});
+
+  @override
+  Widget build(BuildContext context) {
+    final color = categoryColor(context, category);
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Container(
+          width: 8,
+          height: 8,
+          decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+        ),
+        const SizedBox(width: 6),
+        Flexible(
+          child: Text(
+            label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              color: color,
+              fontSize: 12.5,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
 BoxDecoration glowBg(BuildContext context) {
   final dark = Theme.of(context).brightness == Brightness.dark;
   return BoxDecoration(
@@ -225,25 +384,39 @@ class Glass extends StatelessWidget {
   final Widget child;
   final double radius;
   final EdgeInsetsGeometry? padding;
-  const Glass({super.key, required this.child, this.radius = 20, this.padding});
+
+  /// Optional category accent: tints the fill and colors the hairline.
+  final Color? accent;
+  const Glass({
+    super.key,
+    required this.child,
+    this.radius = 20,
+    this.padding,
+    this.accent,
+  });
 
   @override
   Widget build(BuildContext context) {
     final dark = Theme.of(context).brightness == Brightness.dark;
     final reduceTransparency =
         MediaQuery.maybeOf(context)?.accessibleNavigation ?? false;
-    final fill = reduceTransparency
+    var fill = reduceTransparency
         ? (dark ? const Color(0xF21C1C1E) : const Color(0xF2FFFFFF))
         : (dark
               ? Colors.white.withValues(alpha: 0.10)
               : Colors.white.withValues(alpha: 0.65));
+    if (accent != null) {
+      fill = Color.alphaBlend(accent!.withValues(alpha: 0.07), fill);
+    }
     final content = Container(
       padding: padding,
       decoration: BoxDecoration(
         color: fill,
         borderRadius: BorderRadius.circular(radius),
         border: Border.all(
-          color: Colors.white.withValues(alpha: dark ? 0.16 : 0.55),
+          color:
+              accent?.withValues(alpha: 0.38) ??
+              Colors.white.withValues(alpha: dark ? 0.16 : 0.55),
           width: 0.7,
         ),
       ),
@@ -340,6 +513,8 @@ class ToolScaffold extends StatelessWidget {
   });
   @override
   Widget build(BuildContext context) {
+    final tool = ToolScope.maybeOf(context);
+    final accent = scopeAccent(context);
     return Scaffold(
       body: Container(
         decoration: glowBg(context),
@@ -352,10 +527,15 @@ class ToolScaffold extends StatelessWidget {
                   children: [
                     PressScale(
                       onTap: () => Navigator.of(context).maybePop(),
-                      child: const Glass(
+                      child: Glass(
                         radius: 14,
-                        padding: EdgeInsets.all(9),
-                        child: Icon(Icons.arrow_back_ios_new, size: 18),
+                        padding: const EdgeInsets.all(9),
+                        accent: tool == null ? null : accent,
+                        child: Icon(
+                          Icons.arrow_back_ios_new,
+                          size: 18,
+                          color: tool == null ? null : accent,
+                        ),
                       ),
                     ),
                     const SizedBox(width: 12),
@@ -374,6 +554,46 @@ class ToolScaffold extends StatelessWidget {
                   ],
                 ),
               ),
+              if (tool != null)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+                  child: Glass(
+                    radius: 18,
+                    padding: const EdgeInsets.all(12),
+                    accent: accent,
+                    child: Row(
+                      children: [
+                        ToolPictogramTile(tool: tool, size: 50),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              CategoryLabel(
+                                category: tool.category,
+                                label: categoryLabel(tool.category),
+                              ),
+                              const SizedBox(height: 3),
+                              Text(
+                                tool.desc,
+                                style: TextStyle(
+                                  fontSize: 13.5,
+                                  color: Theme.of(context)
+                                      .textTheme
+                                      .bodyMedium
+                                      ?.color
+                                      ?.withValues(alpha: 0.78),
+                                ),
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
               Expanded(child: child),
             ],
           ),
@@ -391,12 +611,14 @@ class PrimaryButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final enabled = onTap != null;
+    final accent = scopeAccent(context);
+    final fg = onCategoryColor(accent);
     return PressScale(
       onTap: onTap,
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
         decoration: BoxDecoration(
-          color: enabled ? kAccent : kAccent.withValues(alpha: 0.35),
+          color: enabled ? accent : accent.withValues(alpha: 0.35),
           borderRadius: BorderRadius.circular(16),
         ),
         child: Row(
@@ -404,14 +626,14 @@ class PrimaryButton extends StatelessWidget {
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
             if (icon != null) ...[
-              Icon(icon, color: Colors.white, size: 19),
+              Icon(icon, color: fg, size: 19),
               const SizedBox(width: 8),
             ],
             Flexible(
               child: Text(
                 label,
-                style: const TextStyle(
-                  color: Colors.white,
+                style: TextStyle(
+                  color: fg,
                   fontWeight: FontWeight.w600,
                   fontSize: 16,
                 ),
@@ -436,12 +658,21 @@ class GhostButton extends StatelessWidget {
       child: Glass(
         radius: 16,
         padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 13),
+        accent: ToolScope.maybeOf(context) == null
+            ? null
+            : scopeAccent(context),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
             if (icon != null) ...[
-              Icon(icon, size: 19),
+              Icon(
+                icon,
+                size: 19,
+                color: ToolScope.maybeOf(context) == null
+                    ? null
+                    : scopeAccent(context),
+              ),
               const SizedBox(width: 8),
             ],
             Flexible(
@@ -490,12 +721,18 @@ class LabeledSlider extends StatelessWidget {
             Text(format(value)),
           ],
         ),
-        Slider(
-          value: value.clamp(min, max),
-          min: min,
-          max: max,
-          divisions: divisions,
-          onChanged: onChanged,
+        SliderTheme(
+          data: SliderThemeData(
+            activeTrackColor: scopeAccent(context),
+            thumbColor: scopeAccent(context),
+          ),
+          child: Slider(
+            value: value.clamp(min, max),
+            min: min,
+            max: max,
+            divisions: divisions,
+            onChanged: onChanged,
+          ),
         ),
       ],
     );
@@ -516,6 +753,7 @@ class SegControl<T> extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final idx = options.indexWhere((o) => o.$1 == value);
+    final accent = scopeAccent(context);
     return Glass(
       radius: 14,
       padding: const EdgeInsets.all(3),
@@ -528,45 +766,47 @@ class SegControl<T> extends StatelessWidget {
           return SizedBox(
             width: total,
             child: Stack(
-            children: [
-              AnimatedPositionedDirectional(
-                duration: const Duration(milliseconds: 380),
-                curve: Curves.easeOutBack,
-                start: w * (idx < 0 ? 0 : idx),
-                top: 0,
-                bottom: 0,
-                width: w,
-                child: Container(
-                  decoration: BoxDecoration(
-                    color: kAccent,
-                    borderRadius: BorderRadius.circular(11),
+              children: [
+                AnimatedPositionedDirectional(
+                  duration: const Duration(milliseconds: 380),
+                  curve: Curves.easeOutBack,
+                  start: w * (idx < 0 ? 0 : idx),
+                  top: 0,
+                  bottom: 0,
+                  width: w,
+                  child: Container(
+                    decoration: BoxDecoration(
+                      color: accent,
+                      borderRadius: BorderRadius.circular(11),
+                    ),
                   ),
                 ),
-              ),
-              Row(
-                children: [
-                  for (final o in options)
-                    Expanded(
-                      child: GestureDetector(
-                        behavior: HitTestBehavior.opaque,
-                        onTap: () => onChanged(o.$1),
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 9),
-                          child: Text(
-                            o.$2,
-                            textAlign: TextAlign.center,
-                            style: TextStyle(
-                              fontWeight: FontWeight.w600,
-                              fontSize: 14,
-                              color: o.$1 == value ? Colors.white : null,
+                Row(
+                  children: [
+                    for (final o in options)
+                      Expanded(
+                        child: GestureDetector(
+                          behavior: HitTestBehavior.opaque,
+                          onTap: () => onChanged(o.$1),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 9),
+                            child: Text(
+                              o.$2,
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                fontWeight: FontWeight.w600,
+                                fontSize: 14,
+                                color: o.$1 == value
+                                    ? onCategoryColor(accent)
+                                    : null,
+                              ),
                             ),
                           ),
                         ),
                       ),
-                    ),
-                ],
-              ),
-            ],
+                  ],
+                ),
+              ],
             ),
           );
         },
@@ -640,9 +880,12 @@ class PickFileCard extends StatelessWidget {
       child: Glass(
         radius: 18,
         padding: const EdgeInsets.all(18),
+        accent: ToolScope.maybeOf(context) == null
+            ? null
+            : scopeAccent(context),
         child: Row(
           children: [
-            const Icon(Icons.folder_open, color: kAccent, size: 28),
+            Icon(Icons.folder_open, color: scopeAccent(context), size: 28),
             const SizedBox(width: 12),
             Expanded(
               child: Column(
